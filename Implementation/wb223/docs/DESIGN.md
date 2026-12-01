@@ -571,3 +571,15 @@ Table `assumption_drivers` is created on start-up. Deleting a company removes it
 - **Volatility.** Steadily growing earnings are no longer "volatile" (MSFT was flagged because EPS rose 9.68 → 17.95). Volatility now means a loss year or a one-year EPS fall of 25% or more (50% for oil and gas); persistent loss replaces it.
 - **Panel.** Candidate tags needing a decision are highlighted; Confirm / Dismiss show the chosen state in colour; a changed business type is marked; evidence levels are coloured; every label has a ? with its rule; a fold-out lists the business types, tag rules, thresholds and how the parts relate. The text comes from the same thresholds the rules use (`glossary()`).
 - **Guide.** The Guide tab stays in English whatever the page language and has a Situation section.
+
+### 6R.2 2.30.2: company links in the Overview digest
+Company codes in the Overview period digest (thesis changes, plan alerts, trades, biggest moves, due for a second look) are links that open the company page, when the code is in the followed list. Codes not in the list stay plain text.
+
+## 6S. 2.31.0: Journal reports (attach an .html / .md / .txt)
+An AI or outside report can be attached to a Journal entry. It is kept exactly as it came and shown as it was written.
+- **Storage.** Four additive columns on `journal_entries`: `origin` (own | ai | external), `doc_name`, `doc_type` (html | md), `doc` (text, up to 2 MB). The list endpoint returns `has_doc`, not the document; `GET /journal/{id}/doc` returns it when the entry is opened. Existing entries are untouched (the column migration adds them).
+- **Suggestions, not decisions.** `POST /journal/doc/preview` returns a title (the file's own title or first heading, else the file name), the first date near the top, and the tickers from your own list that the text mentions. The page fills the form; you check it and save. Unknown capitals (AI, CPI, FOMC) never become tickers.
+- **Showing an HTML file safely.** The page is shown in an iframe with `sandbox="allow-popups allow-popups-to-escape-sandbox"` (no scripts, no access to the app) and a `Content-Security-Policy` meta inserted first: `default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:`. Nothing is loaded from the internet (web fonts fall back to system fonts), inline SVG charts show, and links open in a new tab. A report that needs scripts for its charts would show without them.
+- **Markdown / text** is shown through a small view that escapes everything and allows only headings, lists, bold, and http(s) links.
+- **Who wrote it.** The entry shows an "AI-generated" or "Outside source" label (default AI for an attached file; changeable). The Journal stays private and is never sent to a model; attaching a file only reads it locally.
+- Not in this version: editing an entry after saving; a required "my take" field (the Notes box is optional).

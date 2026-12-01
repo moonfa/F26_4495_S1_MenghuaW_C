@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import service
+from ..core import journal_doc
 from ..database import get_session
 from ..models import Company, Holding, JournalEntry, Note, Review, Snapshot, Trade, TradeReason
 from . import routes
@@ -33,7 +34,8 @@ def _snapshot(session: Session) -> dict:
 
 def _entry(e: JournalEntry) -> dict:
     return {"id": e.id, "kind": e.kind, "title": e.title, "body": e.body, "tickers": e.tickers or [], "revisit_on": e.revisit_on, "event_on": e.event_on,
-            "done": e.done, "snapshot": e.snapshot, "created_at": e.created_at}
+            "done": e.done, "snapshot": e.snapshot, "created_at": e.created_at,
+            "origin": e.origin or "own", "doc_name": e.doc_name or "", "doc_type": e.doc_type or "", "has_doc": bool(e.doc)}
 
 
 class EntryIn(BaseModel):
@@ -43,6 +45,30 @@ class EntryIn(BaseModel):
     tickers: list[str] = Field(default_factory=list, max_length=30)
     revisit_on: date | None = None
     event_on: date | None = None
+    origin: Literal["own", "ai", "external"] = "own"
+    doc_name: str = Field(default="", max_length=160)
+    doc: str | None = Field(default=None, max_length=journal_doc.MAX_DOC)
+
+
+class DocIn(BaseModel):
+    name: str = Field(default="", max_length=160)
+    text: str = Field(max_length=journal_doc.MAX_DOC)
+
+
+@router.post("/journal/doc/preview")
+def doc_preview(payload: DocIn, session: Session = Depends(get_session)):
+    """Suggest a title, a date and tickers for a file the user is about to attach. Saves nothing."""
+    known = {c.ticker for c in session.scalars(select(Company))} | {h.symbol for h in session.scalars(select(Holding))}
+    return journal_doc.preview(payload.name, payload.text, known)
+
+
+@router.get("/journal/{entry_id}/doc")
+def get_doc(entry_id: int, session: Session = Depends(get_session)):
+    """The attached report, ready to show: HTML for a sandboxed frame, or the safe Markdown view."""
+    e = session.get(JournalEntry, entry_id)
+    if not e or not e.doc:
+        raise HTTPException(404, "No attached report.")
+    return {"doc_type": e.doc_type, "doc_name": e.doc_name, "html": journal_doc.frame_html(e.doc) if e.doc_type == "html" else journal_doc.md_html(e.doc)}
 
 
 @router.get("/journal")
@@ -58,12 +84,14 @@ def list_entries(kind: str | None = None, ticker: str | None = None, session: Se
 
 @router.post("/journal", status_code=201)
 def add_entry(payload: EntryIn, session: Session = Depends(get_session)):
-    if not (payload.title.strip() or payload.body.strip()):
+    if not (payload.title.strip() or payload.body.strip() or payload.doc):
         raise HTTPException(400, "Write a title or some text first.")
     e = JournalEntry(kind=payload.kind, title=payload.title.strip(), body=payload.body.strip(),
                      tickers=sorted({t.strip().upper() for t in payload.tickers if t.strip()}),
                      revisit_on=payload.revisit_on.isoformat() if payload.revisit_on else None,
-                     event_on=payload.event_on.isoformat() if payload.event_on else None, snapshot=_snapshot(session))
+                     event_on=payload.event_on.isoformat() if payload.event_on else None, snapshot=_snapshot(session),
+                     origin=payload.origin, doc_name=payload.doc_name.strip() if payload.doc else "", doc=payload.doc or None,
+                     doc_type=journal_doc.kind_of(payload.doc_name, payload.doc) if payload.doc else "")
     session.add(e)
     session.commit()
     return _entry(e)

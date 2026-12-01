@@ -174,5 +174,9 @@ class JournalEntry(Base):
     done: Mapped[bool] = mapped_column(Boolean, default=False)
     snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)      # portfolio as it stood when written
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    origin: Mapped[str] = mapped_column(String(8), default="own")            # own | ai | external: who wrote what is in the entry
+    doc_name: Mapped[str] = mapped_column(String(160), default="")           # an attached report, kept as it came (html, md or txt)
+    doc_type: Mapped[str] = mapped_column(String(4), default="")             # html | md | ""
+    doc: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
